@@ -1,6 +1,6 @@
 ﻿/* =========================================================
    Krishna Magar — portfolio
-   Typewriter swap · twinkling field · project modal · sound
+   Intro · twinkling field · EN/中 · project modal · sound
    ========================================================= */
 (function () {
   "use strict";
@@ -9,6 +9,10 @@
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const finePointer = window.matchMedia("(pointer: fine)").matches;
+  const root = document.documentElement;
+
+  const getLang = () => (root.getAttribute("data-lang") === "zh" ? "zh" : "en");
+  let lang = getLang();
 
   /* ---------------- Active nav link ---------------- */
   const sections = $$("main section[id]");
@@ -53,28 +57,44 @@
     });
   }
 
-  /* ---------------- Matrix scramble (EN → 中文 on hover) ---------------- */
-  const GLYPHS = "的一是不了人在有我中这大为来上国个到说们地子和你生家者自之年过能可下方后多天去学对成会好发心";
+  /* ---------------- Matrix scramble (EN ↔ 中文 on hover) ---------------- */
+  const CN_GLYPHS = "的一是不了人在有我中这大为来上国个到说们地子和你生家者自之年过能可下方后多天去学对成会好发心";
+  const EN_GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&";
   const trEls = $$(".tr");
 
+  const isStaticChar = (ch) =>
+    ch === " " || ch === "(" || ch === ")" || ch === "，" || ch === "。" ||
+    ch === "·" || ch === "-" || ch === "." || ch === "/" || ch === "&" || ch === "、";
+
   trEls.forEach((tr) => {
+    const en = $(".tr-en", tr);
     const cn = $(".tr-cn", tr);
-    if (!cn) return;
+    if (!en || !cn) return;
 
-    const target = cn.textContent;
-    const chars = Array.from(target);
+    const texts = new Map([
+      [en, Array.from(en.textContent)],
+      [cn, Array.from(cn.textContent)]
+    ]);
+
     let timer = null;
-
-    const randomGlyph = () => GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+    let active = null;
 
     const reset = () => {
       if (timer) { clearInterval(timer); timer = null; }
-      cn.textContent = target;
+      if (active) active.textContent = texts.get(active).join("");
+      active = null;
     };
 
     const run = () => {
-      reset();
-      cn.textContent = "";
+      const target = getLang() === "zh" ? en : cn;
+      if (active !== target) reset();
+      active = target;
+
+      const chars = texts.get(target);
+      const glyphs = target === cn ? CN_GLYPHS : EN_GLYPHS;
+
+      if (timer) { clearInterval(timer); timer = null; }
+      target.textContent = "";
 
       const start = performance.now();
       const duration = 420;
@@ -86,16 +106,17 @@
 
         for (let i = 0; i < chars.length; i++) {
           const ch = chars[i];
-          const staticChar = ch === " " || ch === "(" || ch === ")" || ch === "，" || ch === "。";
-          output += (i < solved || staticChar) ? ch : randomGlyph();
+          output += (i < solved || isStaticChar(ch))
+            ? ch
+            : glyphs[Math.floor(Math.random() * glyphs.length)];
         }
 
-        cn.textContent = output;
+        target.textContent = output;
 
         if (progress >= 1) {
           clearInterval(timer);
           timer = null;
-          cn.textContent = target;
+          target.textContent = texts.get(target).join("");
         }
       };
 
@@ -112,26 +133,77 @@
     }
   });
 
-  /* ---------------- Typewriter intro on the hero line ---------------- */
-  const heroLine = $(".hero-line .tr-en");
+  /* ---------------- Intro · loading screen ---------------- */
+  const introEl = $("#intro");
+  const introCount = $("#introCount");
+  const introBar = $("#introBar");
+  let introFinished = false;
+  let typewriterStarted = false;
 
-  if (heroLine && !reduceMotion) {
-    const full = heroLine.textContent;
-    heroLine.textContent = "";
-    heroLine.classList.add("typing");
+  const startTypewriter = () => {
+    const heroEn = $(".hero-line .tr-en");
+    if (typewriterStarted || !heroEn || reduceMotion) return;
+    typewriterStarted = true;
+    if (getLang() === "zh") return;
+
+    const full = heroEn.textContent;
+    heroEn.textContent = "";
+    heroEn.classList.add("typing");
 
     let i = 0;
     setTimeout(() => {
       const tick = setInterval(() => {
-        heroLine.textContent += full[i];
+        heroEn.textContent += full[i];
         i += 1;
 
         if (i >= full.length) {
           clearInterval(tick);
-          heroLine.classList.remove("typing");
+          heroEn.classList.remove("typing");
         }
       }, 30);
-    }, 650);
+    }, 220);
+  };
+
+  const finishIntro = () => {
+    if (introFinished) return;
+    introFinished = true;
+
+    root.classList.add("intro-done");
+    startTypewriter();
+
+    if (!introEl) return;
+
+    introEl.classList.add("is-leaving");
+    setTimeout(() => {
+      root.classList.add("intro-seen");
+      try { sessionStorage.setItem("km-intro", "1"); } catch (e) { /* ignore */ }
+    }, 900);
+  };
+
+  if (introEl && !root.classList.contains("intro-seen")) {
+    if (introCount) {
+      const start = performance.now();
+      const duration = 2000;
+
+      const tick = (now) => {
+        const progress = Math.min((now - start) / duration, 1);
+        const eased = 1 - Math.pow(1 - progress, 3);
+        const value = Math.round(eased * 100);
+
+        introCount.textContent = String(value).padStart(3, "0");
+        if (introBar) introBar.style.width = value + "%";
+
+        if (progress < 1) requestAnimationFrame(tick);
+      };
+
+      requestAnimationFrame(tick);
+    }
+
+    introEl.addEventListener("click", finishIntro);
+    document.addEventListener("keydown", finishIntro, { once: true });
+    setTimeout(finishIntro, 2150);
+  } else {
+    startTypewriter();
   }
 
   /* ---------------- Twinkling star field ---------------- */
@@ -236,69 +308,95 @@
   }
 
   /* ---------------- Project details modal ---------------- */
+  const GITHUB = "https://github.com/magarkrishna";
+
   const PROJECTS = [
     {
       title: "Petal",
-      cn: "花瓣",
+      titleZh: "花瓣",
       index: "( 01 )",
-      stack: "Iris classification · Python · Scikit-learn",
+      stackEn: "Iris classification · Python · Scikit-learn",
+      stackZh: "鸢尾花分类 · Python · Scikit-learn",
       img: "assets/img/work-01.svg",
       alt: "Iris flower line drawing",
-      desc: "A small scikit-learn study of the iris dataset. I compared a few classifiers, looked at what the confusion matrix actually got wrong, and wrapped the best one in a form that returns a species and a confidence score. The surprise was how much three simple measurements can tell you."
+      descEn: "A small scikit-learn study of the iris dataset. I compared a few classifiers, looked at what the confusion matrix actually got wrong, and wrapped the best one in a form that returns a species and a confidence score. The surprise was how much three simple measurements can tell you.",
+      descZh: "一个关于鸢尾花数据集的小型 scikit-learn 练习。我比较了几种分类器，查看混淆矩阵究竟错在哪里，并把最好的一个包装成返回物种和置信度的表单。最让我意外的是，三个简单的测量值就能说明这么多。",
+      links: [{ label: "GitHub", url: GITHUB }]
     },
     {
       title: "Roadsense",
-      cn: "路感",
+      titleZh: "路感",
       index: "( 02 )",
-      stack: "Vehicle segmentation & speed · Python · OpenCV · PyTorch",
+      stackEn: "Vehicle segmentation & speed · Python · OpenCV · PyTorch",
+      stackZh: "实时车辆分割与测速 · Python · OpenCV · PyTorch",
       img: "assets/img/work-02.svg",
       alt: "Car in a detection box",
-      desc: "A real-time vehicle detector and segmenter built with OpenCV and PyTorch. It draws a box and a mask around each car, then estimates speed from how quickly the box moves between frames. Tuning it until the video felt live was the real work."
+      descEn: "A real-time vehicle detector and segmenter built with OpenCV and PyTorch. It draws a box and a mask around each car, then estimates speed from how quickly the box moves between frames. Tuning it until the video felt live was the real work.",
+      descZh: "用 OpenCV 和 PyTorch 构建的实时车辆检测与分割器。它为每辆车画出边界框和掩码，再根据框在帧间移动的速度估算车速。真正的功夫在于反复调参，直到视频看起来是实时的。",
+      links: [{ label: "GitHub", url: GITHUB }]
     },
     {
       title: "Reelhouse",
-      cn: "影舍",
+      titleZh: "影舍",
       index: "( 03 )",
-      stack: "Movie recommender · Python · Flask · JavaScript",
+      stackEn: "Movie recommender · Python · Flask · JavaScript",
+      stackZh: "电影推荐网站 · Python · Flask · JavaScript",
       img: "assets/img/work-03.svg",
       alt: "Film strip illustration",
-      desc: "A film recommender with a small, explainable model: pick a few films you like and it suggests neighbours based on genre, mood and rating. Flask on the back end, plain JavaScript on the front, and a short 'why this one?' note beside every suggestion."
+      descEn: "A film recommender with a small, explainable model: pick a few films you like and it suggests neighbours based on genre, mood and rating. Flask on the back end, plain JavaScript on the front, and a short 'why this one?' note beside every suggestion.",
+      descZh: "一个模型小巧、可解释的电影推荐器：选出几部喜欢的电影，它会根据类型、氛围和评分推荐相近的作品。后端是 Flask，前端是原生 JavaScript，每条推荐旁都有一句“为什么推荐它”。",
+      links: [{ label: "GitHub", url: GITHUB }]
     },
     {
       title: "Platewise",
-      cn: "餐盘",
+      titleZh: "餐盘",
       index: "( 04 )",
-      stack: "Food classifier · Python · TensorFlow · Flask",
+      stackEn: "Food classifier · Python · TensorFlow · Flask",
+      stackZh: "食物分类器 · Python · TensorFlow · Flask",
       img: "assets/img/work-04.svg",
       alt: "Noodle bowl illustration",
-      desc: "A food image classifier trained on a compact dataset and served through a Flask upload page. It returns the dish and a confidence score — and it is honest when a plate does not look like anything it has seen before."
+      descEn: "A food image classifier trained on a compact dataset and served through a Flask upload page. It returns the dish and a confidence score — and it is honest when a plate does not look like anything it has seen before.",
+      descZh: "一个在紧凑数据集上训练的食物图像分类器，通过 Flask 上传页面提供服务。它返回菜品名称和置信度，遇到没见过的盘子时会诚实地表示不确定。",
+      links: [{ label: "GitHub", url: GITHUB }]
     },
     {
       title: "Echo",
-      cn: "回声",
+      titleZh: "回声",
       index: "( 05 )",
-      stack: "Personal chatbot · Python · NLP · Flask",
+      stackEn: "Personal chatbot · Python · NLP · Flask",
+      stackZh: "个人聊天机器人 · Python · NLP · Flask",
       img: "assets/img/work-05.svg",
       alt: "Chat bubbles illustration",
-      desc: "A small chatbot with a personality rather than a giant model. It remembers a few facts, asks follow-up questions, and says 'I don't know' when it doesn't. Most of the project was dialogue design and edge cases, not training."
+      descEn: "A small chatbot with a personality rather than a giant model. It remembers a few facts, asks follow-up questions, and says 'I don't know' when it doesn't. Most of the project was dialogue design and edge cases, not training.",
+      descZh: "一个更像有性格而不是靠巨型模型的聊天机器人。它记得一些事实、会追问，也会在不知道时说“我不知道”。项目的大部分工作是对话设计和边界情况，而不是训练。",
+      links: [{ label: "GitHub", url: GITHUB }]
     },
     {
       title: "Hanzi",
-      cn: "汉字",
+      titleZh: "汉字",
       index: "( 06 )",
-      stack: "Learning Chinese · HTML · CSS · JavaScript",
+      stackEn: "Learning Chinese · HTML · CSS · JavaScript",
+      stackZh: "学中文网站 · HTML · CSS · JavaScript",
       img: "assets/img/work-06.svg",
       alt: "Chinese character grid",
-      desc: "A practice site for Chinese characters: stroke order, tones and a simple spaced-repetition queue. Built as a static front end so it opens instantly on a phone between classes."
+      descEn: "A practice site for Chinese characters: stroke order, tones and a simple spaced-repetition queue. Built as a static front end so it opens instantly on a phone between classes.",
+      descZh: "一个汉字练习网站：笔顺、声调，以及简单的间隔重复队列。它被做成纯静态前端，方便在课间用手机瞬间打开。",
+      links: [{ label: "GitHub", url: GITHUB }]
     },
     {
       title: "Field Notes",
-      cn: "田野笔记",
+      titleZh: "田野笔记",
       index: "( 07 )",
-      stack: "This website · HTML · CSS · Nginx · Docker",
+      stackEn: "This website · HTML · CSS · Nginx · Docker",
+      stackZh: "个人作品集网站 · HTML · CSS · Nginx · Docker",
       img: "assets/img/work-07.svg",
       alt: "Browser window illustration",
-      desc: "This portfolio. A hand-written editorial layout with a twinkling star field, typewriter translations, a small click-sound layer and project notes in a modal. Served by Nginx from a Docker image, which is the whole point of the exercise."
+      descEn: "This portfolio. A hand-written editorial layout with a twinkling star field, typewriter translations, a small click-sound layer and project notes in a modal. Served by Nginx from a Docker image, which is the whole point of the exercise.",
+      descZh: "这个作品集本身。手写的编辑式排版，配以闪烁星场、打字机式中英切换、轻微的点击音效和项目弹窗说明。由 Docker 镜像里的 Nginx 提供服务——这正是这次练习的意义。",
+      links: [
+        { label: "GitHub", url: GITHUB },
+        { label: "Live", labelZh: "在线预览", url: "https://magarkrishna.github.io/Portfolio/" }
+      ]
     }
   ];
 
@@ -306,33 +404,65 @@
   const modalPanel = $(".modal-panel", modal || document);
   const modalClose = $("#modalClose");
   let lastFocused = null;
+  let currentProject = null;
 
-  const openProject = (index, trigger) => {
+  const renderProject = (index) => {
     const project = PROJECTS[index];
     if (!project || !modal) return;
 
-    $("#modalImg").src = project.img;
-    $("#modalImg").alt = project.alt;
-    $("#modalTitle").textContent = project.title;
-    $("#modalCn").textContent = project.cn;
+    currentProject = index;
+    const zh = getLang() === "zh";
+
+    const img = $("#modalImg");
+    img.src = project.img;
+    img.alt = project.alt;
+
     $("#modalIndex").textContent = project.index;
-    $("#modalDesc").textContent = project.desc;
-    $("#modalStack").textContent = project.stack;
+    $("#modalTitle").textContent = zh ? project.titleZh : project.title;
+    $("#modalCn").textContent = zh ? project.title : project.titleZh;
+    $("#modalDesc").textContent = zh ? project.descZh : project.descEn;
+    $("#modalStack").textContent = zh ? project.stackZh : project.stackEn;
+
+    const links = $("#modalLinks");
+    links.textContent = "";
+    project.links.forEach((link) => {
+      const a = document.createElement("a");
+      a.href = link.url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.setAttribute("data-cursor", "Open");
+      a.textContent = (zh && link.labelZh ? link.labelZh : link.label) + " ↗";
+      links.appendChild(a);
+    });
+  };
+
+  const openProject = (index, trigger) => {
+    if (!modal) return;
 
     lastFocused = trigger || document.activeElement;
+    renderProject(index);
+
     modal.classList.add("is-open");
     modal.setAttribute("aria-hidden", "false");
     document.body.classList.add("modal-open");
 
+    $$(".site-header, main, .site-footer").forEach((el) => el.setAttribute("inert", ""));
+
     if (modalClose) modalClose.focus();
+    else if (modalPanel) modalPanel.focus();
   };
 
   const closeProject = () => {
     if (!modal || !modal.classList.contains("is-open")) return;
+
     modal.classList.remove("is-open");
     modal.setAttribute("aria-hidden", "true");
     document.body.classList.remove("modal-open");
-    if (lastFocused) lastFocused.focus();
+    currentProject = null;
+
+    $$(".site-header, main, .site-footer").forEach((el) => el.removeAttribute("inert"));
+
+    if (lastFocused && lastFocused.focus) lastFocused.focus();
   };
 
   $$(".project").forEach((button) => {
@@ -343,8 +473,12 @@
 
   if (modal) {
     modal.addEventListener("click", (e) => {
-      if (e.target.hasAttribute("data-close")) closeProject();
+      if (e.target.closest("[data-close]")) closeProject();
     });
+
+    const focusables = () =>
+      $$("a[href], button:not([disabled]), [tabindex]:not([tabindex='-1'])", modalPanel)
+        .filter((el) => el.offsetParent !== null);
 
     document.addEventListener("keydown", (e) => {
       if (!modal.classList.contains("is-open")) return;
@@ -355,9 +489,27 @@
         return;
       }
 
-      if (e.key === "Tab") {
+      if (e.key !== "Tab") return;
+
+      const items = focusables();
+      if (!items.length) {
         e.preventDefault();
-        if (modalClose) modalClose.focus();
+        if (modalPanel) modalPanel.focus();
+        return;
+      }
+
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = modalPanel.contains(document.activeElement);
+
+      if (e.shiftKey) {
+        if (!inside || document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (!inside || document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
       }
     });
   }
@@ -398,7 +550,12 @@
         ok = legacyCopy(text);
       }
 
-      if (mailTip) mailTip.textContent = ok ? "( copied! )" : "( select & copy )";
+      if (mailTip) {
+        const zh = getLang() === "zh";
+        mailTip.textContent = ok
+          ? (zh ? "( 已复制 )" : "( copied! )")
+          : (zh ? "( 请选择复制 )" : "( select & copy )");
+      }
       mailBtn.classList.add("is-copied");
 
       if (!ok) {
@@ -467,6 +624,17 @@
   try {
     if (localStorage.getItem("km-sound") === "off") soundOn = false;
   } catch (e) { /* storage blocked */ }
+
+  const syncSoundLabel = () => {
+    if (!soundBtn) return;
+    const zh = getLang() === "zh";
+    soundBtn.setAttribute(
+      "aria-label",
+      soundOn
+        ? (zh ? "关闭声音" : "Disable sound")
+        : (zh ? "开启声音" : "Enable sound")
+    );
+  };
 
   let audioCtx = null;
 
@@ -649,18 +817,12 @@
   });
 
   if (soundBtn) {
-    const syncSound = () => {
-      soundBtn.classList.toggle("is-off", !soundOn);
-      soundBtn.setAttribute("aria-pressed", String(soundOn));
-      soundBtn.setAttribute("aria-label", soundOn ? "Disable click sound and music" : "Enable click sound and music");
-    };
-
-    syncSound();
+    syncSoundLabel();
 
     soundBtn.addEventListener("click", () => {
       soundOn = !soundOn;
       try { localStorage.setItem("km-sound", soundOn ? "on" : "off"); } catch (e) { /* ignore */ }
-      syncSound();
+      syncSoundLabel();
 
       if (soundOn) {
         clickSound();
@@ -671,7 +833,65 @@
     });
   }
 
+  /* ---------------- Language mode ---------------- */
+  const langToggle = $("#langToggle");
+
+  const applyLang = (next, persist) => {
+    lang = next === "zh" ? "zh" : "en";
+    root.setAttribute("data-lang", lang);
+    root.setAttribute("lang", lang === "zh" ? "zh-CN" : "en");
+
+    if (persist) {
+      try { localStorage.setItem("km-lang", lang); } catch (e) { /* ignore */ }
+    }
+
+    document.title = lang === "zh"
+      ? "Krishna Magar — 软件工程"
+      : "Krishna Magar — Software Engineering";
+
+    if (langToggle) {
+      $$(".lang-opt", langToggle).forEach((el) => {
+        el.classList.toggle("is-active", el.getAttribute("data-lang-opt") === lang);
+      });
+      langToggle.setAttribute("aria-label", lang === "zh" ? "Switch to English" : "切换到中文");
+    }
+
+    const nav = $(".site-nav");
+    if (nav) nav.setAttribute("aria-label", lang === "zh" ? "页面导航" : "Sections");
+
+    const zh = lang === "zh";
+    trEls.forEach((tr) => {
+      const en = $(".tr-en", tr);
+      const cn = $(".tr-cn", tr);
+      if (!en || !cn) return;
+      if (zh) {
+        en.setAttribute("aria-hidden", "true");
+        cn.removeAttribute("aria-hidden");
+      } else {
+        cn.setAttribute("aria-hidden", "true");
+        en.removeAttribute("aria-hidden");
+      }
+    });
+
+    syncSoundLabel();
+
+    if (mailTip && mailBtn && mailBtn.classList.contains("is-copied")) {
+      mailTip.textContent = zh ? "( 已复制 )" : "( copied! )";
+    }
+
+    if (currentProject !== null) renderProject(currentProject);
+  };
+
+  if (langToggle) {
+    langToggle.addEventListener("click", () => {
+      applyLang(getLang() === "en" ? "zh" : "en", true);
+    });
+  }
+
   /* ---------------- Year ---------------- */
   const year = $("#year");
   if (year) year.textContent = new Date().getFullYear();
+
+  /* Initial language UI (data-lang was set before paint) */
+  applyLang(getLang(), false);
 })();
